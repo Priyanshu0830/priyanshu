@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "pos-backend": {
+      "root": "pos-backend",
+      "framework": "express"
+    },
+    "pos-frontend": {
+      "root": "pos-frontend",
+      "framework": "vite"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "pos-backend" } },
+    { "source": "/(.*)", "destination": { "service": "pos-frontend" } }
+  ]
+}
