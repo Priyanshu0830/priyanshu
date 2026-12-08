@@ -1,63 +1,39 @@
-const express = require("express");
-const connectDB = require("./config/database");
-const config = require("./config/config");
-const globalErrorHandler = require("./middlewares/globalErrorHandler");
-const cookieParser = require("cookie-parser");
-const cors = require("cors");
-const app = express();
-
-const PORT = config.port;
-connectDB();
-
-// Middlewares
-app.use(cors({
-    credentials: true,
-    origin: ['http://localhost:5173']
-}));
-app.use(express.json());
-app.use(cookieParser());
-
-// Root Endpoint
-app.get("/", (req, res) => {
-    res.json({ message: "Hello from POS Server!" });
-});
-
 // Mount each route file safely, and record what happened
+const fs = require("fs");
+const path = require("path");
+
 const routeStatus = {};
-const mountRoute = (path, file) => {
+const mountRoute = (mountPath, loader) => {
     try {
-        const mod = require(file);
+        const mod = loader();
         const handler =
             typeof mod === "function" ? mod : mod && (mod.router || mod.default);
         if (typeof handler !== "function") {
-            routeStatus[path] = `FAILED: ${file} exported ${typeof mod} with keys [${Object.keys(mod || {}).join(", ")}]`;
-            console.error(routeStatus[path]);
+            routeStatus[mountPath] = `FAILED: exported ${typeof mod} with keys [${Object.keys(mod || {}).join(", ")}]`;
+            console.error(mountPath, routeStatus[mountPath]);
             return;
         }
-        app.use(path, handler);
-        routeStatus[path] = "ok";
+        app.use(mountPath, handler);
+        routeStatus[mountPath] = "ok";
     } catch (err) {
-        routeStatus[path] = `FAILED loading ${file}: ${err.message}`;
-        console.error(routeStatus[path]);
+        routeStatus[mountPath] = `FAILED: ${err.message}`;
+        console.error(mountPath, routeStatus[mountPath]);
     }
 };
 
-mountRoute("/api/user", "./routes/userRoute");
-mountRoute("/api/order", "./routes/orderRoute");
-mountRoute("/api/table", "./routes/tableRoute");
-mountRoute("/api/payment", "./routes/paymentRoute");
+mountRoute("/api/user", () => require("./routes/userRoute"));
+mountRoute("/api/order", () => require("./routes/orderRoute"));
+mountRoute("/api/table", () => require("./routes/tableRoute"));
+mountRoute("/api/payment", () => require("./routes/paymentRoute"));
 
 // TEMPORARY: remove after debugging
-app.get("/api/health", (req, res) => res.json(routeStatus));
-
-// Global Error Handler
-app.use(globalErrorHandler);
-
-// Server (only listen when running locally)
-if (require.main === module) {
-    app.listen(PORT, () => {
-        console.log(`☑️  POS Server is listening on port ${PORT}`);
+app.get("/api/health", (req, res) => {
+    const list = (p) => {
+        try { return fs.readdirSync(p); } catch (e) { return "missing"; }
+    };
+    res.json({
+        routeStatus,
+        appFolder: list(__dirname),
+        routesFolder: list(path.join(__dirname, "routes")),
     });
-}
-
-module.exports = app;
+});
